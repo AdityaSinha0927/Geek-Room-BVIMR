@@ -1,0 +1,612 @@
+package com.example.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.HowToReg
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.HowToReg
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.R
+import com.example.auth.signOutFromChapter
+import com.example.data.ChapterEvent
+import com.example.data.ChapterRepository
+import com.example.data.ChapterResource
+import com.example.data.EventAssignment
+import com.example.data.Meeting
+import com.example.data.MeetingStatus
+import com.example.data.MemberProfile
+import com.example.data.MemberProject
+import com.example.data.UiState
+import com.example.ui.components.techBlueprintBackground
+import com.example.ui.screens.AdminMemberFormSheet
+import com.example.ui.screens.AdminScreen
+import com.example.ui.screens.AssignmentFormSheet
+import com.example.ui.screens.AttendanceScreen
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.CheckInCodeDialog
+import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.EventFormSheet
+import com.example.ui.screens.EventsProjectsScreen
+import com.example.ui.screens.MeetingFormSheet
+import com.example.ui.screens.OwnTaskUpdateSheet
+import com.example.ui.screens.PeopleScreen
+import com.example.ui.screens.ProfileEditSheet
+import com.example.ui.screens.ProjectFormSheet
+import com.example.ui.screens.ResourceFormSheet
+import com.example.ui.theme.GeekOrange
+import com.example.ui.theme.GeekTeal
+import com.example.ui.theme.GeekRoomTheme
+import com.example.ui.viewmodel.ChapterViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+
+enum class ChapterTab(
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val tag: String
+) {
+    HOME("Home", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
+    ATTENDANCE("Attend", Icons.Rounded.HowToReg, Icons.Outlined.HowToReg, "nav_attendance"),
+    PEOPLE("Crew", Icons.Rounded.Groups, Icons.Outlined.Groups, "nav_people"),
+    HUB("Events", Icons.Rounded.Event, Icons.Outlined.Event, "nav_events"),
+    ADMIN("Admin", Icons.Rounded.Shield, Icons.Outlined.Shield, "nav_admin")
+}
+
+private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
+    val listener = FirebaseAuth.AuthStateListener { auth ->
+        trySend(auth.currentUser)
+    }
+    addAuthStateListener(listener)
+    awaitClose { removeAuthStateListener(listener) }
+}
+
+@Composable
+fun AppContent(auth: FirebaseAuth = Firebase.auth) {
+    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val user = currentUser
+
+    if (user == null) {
+        GeekRoomTheme(darkTheme = true) {
+            AuthScreen(onAuthSuccess = { /* AuthStateListener drives navigation */ })
+        }
+    } else {
+        key(user.uid) {
+            AuthenticatedChapterShell(currentUserId = user.uid, firebaseUser = user)
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedChapterShell(
+    currentUserId: String,
+    firebaseUser: FirebaseUser
+) {
+    val vm: ChapterViewModel = viewModel(
+        key = currentUserId,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
+                ChapterViewModel(ChapterRepository(db), currentUserId, firebaseUser)
+            }
+        }
+    )
+
+    val isDarkTheme by vm.isDarkTheme.collectAsStateWithLifecycle()
+    val isAdmin by vm.isAdmin.collectAsStateWithLifecycle()
+    val isBusy by vm.isBusy.collectAsStateWithLifecycle()
+    val currentMember by vm.currentMember.collectAsStateWithLifecycle()
+    val ownContact by vm.ownContact.collectAsStateWithLifecycle()
+    val adminContactsMap by vm.adminContactsMap.collectAsStateWithLifecycle()
+    val stats by vm.dashboardStats.collectAsStateWithLifecycle()
+
+    val membersState by vm.membersState.collectAsStateWithLifecycle()
+    val meetingsState by vm.meetingsState.collectAsStateWithLifecycle()
+    val attendanceState by vm.attendanceState.collectAsStateWithLifecycle()
+    val eventsState by vm.eventsState.collectAsStateWithLifecycle()
+    val assignmentsState by vm.assignmentsState.collectAsStateWithLifecycle()
+    val projectsState by vm.projectsState.collectAsStateWithLifecycle()
+    val resourcesState by vm.resourcesState.collectAsStateWithLifecycle()
+
+    val members = (membersState as? UiState.Success)?.data.orEmpty()
+    val meetings = (meetingsState as? UiState.Success)?.data.orEmpty()
+    val attendance = (attendanceState as? UiState.Success)?.data.orEmpty()
+    val events = (eventsState as? UiState.Success)?.data.orEmpty()
+    val assignments = (assignmentsState as? UiState.Success)?.data.orEmpty()
+    val projects = (projectsState as? UiState.Success)?.data.orEmpty()
+    val resources = (resourcesState as? UiState.Success)?.data.orEmpty()
+
+    val myAssignments = remember(assignments, currentUserId) {
+        assignments.filter { it.memberUid == currentUserId }
+    }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(vm) {
+        vm.feedback.collect { msg ->
+            snackbarHostState.showSnackbar(msg.text)
+        }
+    }
+
+    var selectedTab by remember { mutableStateOf(ChapterTab.HOME) }
+    var eventToOpenInHub by remember { mutableStateOf<ChapterEvent?>(null) }
+
+    // Modal sheet states
+    var checkInMeeting by remember { mutableStateOf<Meeting?>(null) }
+    var showProfileSheet by remember { mutableStateOf(false) }
+    var showMemberForm by remember { mutableStateOf(false) }
+    var editingMember by remember { mutableStateOf<MemberProfile?>(null) }
+    var showMeetingForm by remember { mutableStateOf(false) }
+    var editingMeeting by remember { mutableStateOf<Meeting?>(null) }
+    var showEventForm by remember { mutableStateOf(false) }
+    var editingEvent by remember { mutableStateOf<ChapterEvent?>(null) }
+    var showAssignmentForm by remember { mutableStateOf(false) }
+    var editingAssignment by remember { mutableStateOf<EventAssignment?>(null) }
+    var presetEventForAssignment by remember { mutableStateOf<ChapterEvent?>(null) }
+    var updatingMyTask by remember { mutableStateOf<EventAssignment?>(null) }
+    var showProjectForm by remember { mutableStateOf(false) }
+    var editingProject by remember { mutableStateOf<MemberProject?>(null) }
+    var showResourceForm by remember { mutableStateOf(false) }
+    var editingResource by remember { mutableStateOf<ChapterResource?>(null) }
+
+    val navItems = remember(isAdmin) {
+        if (isAdmin) ChapterTab.entries
+        else ChapterTab.entries.filter { it != ChapterTab.ADMIN }
+    }
+
+    if (selectedTab != ChapterTab.HOME) {
+        BackHandler { selectedTab = ChapterTab.HOME }
+    }
+
+    GeekRoomTheme(darkTheme = isDarkTheme) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .techBlueprintBackground()
+        ) {
+            val useRail = maxWidth >= 720.dp
+
+            Scaffold(
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = {
+                    SnackbarHost(snackbarHostState) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                },
+                bottomBar = {
+                    if (!useRail) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        ) {
+                            navItems.forEach { tab ->
+                                val selected = selectedTab == tab
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { selectedTab = tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label,
+                                            tint = if (selected) {
+                                                if (tab == ChapterTab.ADMIN) GeekOrange else GeekTeal
+                                            } else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    label = {
+                                        Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    },
+                                    modifier = Modifier.testTag(tab.tag)
+                                )
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (useRail) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .windowInsetsPadding(WindowInsets.safeDrawing)
+                        ) {
+                            navItems.forEach { tab ->
+                                val selected = selectedTab == tab
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { selectedTab = tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = { Text(tab.label, maxLines = 1) },
+                                    modifier = Modifier.testTag(tab.tag)
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize().widthIn(max = 960.dp)) {
+                            AnimatedContent(
+                                targetState = selectedTab,
+                                transitionSpec = {
+                                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                                },
+                                label = "chapter_screen_transition"
+                            ) { tab ->
+                                when (tab) {
+                                    ChapterTab.HOME -> DashboardScreen(
+                                        currentUserId = currentUserId,
+                                        currentMember = currentMember,
+                                        isAdmin = isAdmin,
+                                        isDarkTheme = isDarkTheme,
+                                        stats = stats,
+                                        events = events,
+                                        myAssignments = myAssignments,
+                                        attendance = attendance,
+                                        resources = resources,
+                                        onToggleTheme = vm::toggleTheme,
+                                        onEditProfile = { showProfileSheet = true },
+                                        onSignOut = {
+                                            signOutFromChapter(credentialManager, scope)
+                                        },
+                                        onNavigateAttendance = { selectedTab = ChapterTab.ATTENDANCE },
+                                        onNavigatePeople = { selectedTab = ChapterTab.PEOPLE },
+                                        onNavigateEvents = { selectedTab = ChapterTab.HUB },
+                                        onNavigateAdmin = { selectedTab = ChapterTab.ADMIN },
+                                        onOpenCheckIn = { checkInMeeting = it },
+                                        onUpdateMyTask = { updatingMyTask = it },
+                                        onOpenEvent = { ev ->
+                                            eventToOpenInHub = ev
+                                            selectedTab = ChapterTab.HUB
+                                        }
+                                    )
+
+                                    ChapterTab.ATTENDANCE -> AttendanceScreen(
+                                        currentUserId = currentUserId,
+                                        isAdmin = isAdmin,
+                                        meetings = meetings,
+                                        attendance = attendance,
+                                        members = members,
+                                        onOpenCheckIn = { checkInMeeting = it },
+                                        onCreateMeeting = {
+                                            editingMeeting = null
+                                            showMeetingForm = true
+                                        },
+                                        onUpdateMeetingStatus = vm::updateMeetingStatus,
+                                        onMarkAttendance = vm::markAttendanceByAdmin
+                                    )
+
+                                    ChapterTab.PEOPLE -> PeopleScreen(
+                                        currentUserId = currentUserId,
+                                        isAdmin = isAdmin,
+                                        members = members,
+                                        ownContact = ownContact,
+                                        adminContactsMap = adminContactsMap,
+                                        assignments = assignments,
+                                        projects = projects,
+                                        onAddMemberByAdmin = {
+                                            editingMember = null
+                                            showMemberForm = true
+                                        },
+                                        onEditMemberByAdmin = {
+                                            editingMember = it
+                                            showMemberForm = true
+                                        },
+                                        onEditOwnProfile = { showProfileSheet = true }
+                                    )
+
+                                    ChapterTab.HUB -> EventsProjectsScreen(
+                                        currentUserId = currentUserId,
+                                        isAdmin = isAdmin,
+                                        events = events,
+                                        assignments = assignments,
+                                        projects = projects,
+                                        initialSelectedEvent = eventToOpenInHub,
+                                        onClearInitialEvent = { eventToOpenInHub = null },
+                                        onCreateEvent = {
+                                            editingEvent = null
+                                            showEventForm = true
+                                        },
+                                        onEditEvent = {
+                                            editingEvent = it
+                                            showEventForm = true
+                                        },
+                                        onMapRoleForEvent = {
+                                            editingAssignment = null
+                                            presetEventForAssignment = it
+                                            showAssignmentForm = true
+                                        },
+                                        onEditAssignment = {
+                                            editingAssignment = it
+                                            presetEventForAssignment = null
+                                            showAssignmentForm = true
+                                        },
+                                        onUpdateMyTask = { updatingMyTask = it },
+                                        onDeleteAssignment = vm::deleteAssignment,
+                                        onCreateProject = {
+                                            editingProject = null
+                                            showProjectForm = true
+                                        },
+                                        onEditProject = {
+                                            editingProject = it
+                                            showProjectForm = true
+                                        },
+                                        onToggleFeatured = vm::toggleProjectFeatured,
+                                        onDeleteProject = vm::deleteProject
+                                    )
+
+                                    ChapterTab.ADMIN -> AdminScreen(
+                                        isAdmin = isAdmin,
+                                        members = members,
+                                        meetings = meetings,
+                                        events = events,
+                                        assignments = assignments,
+                                        resources = resources,
+                                        onSeedStarterData = vm::initializeStarterChapterData,
+                                        onAddMember = {
+                                            editingMember = null
+                                            showMemberForm = true
+                                        },
+                                        onEditMember = {
+                                            editingMember = it
+                                            showMemberForm = true
+                                        },
+                                        onDeleteMember = vm::deleteMember,
+                                        onAddMeeting = {
+                                            editingMeeting = null
+                                            showMeetingForm = true
+                                        },
+                                        onEditMeeting = {
+                                            editingMeeting = it
+                                            showMeetingForm = true
+                                        },
+                                        onToggleMeetingLive = { mtg ->
+                                            val next = if (mtg.statusEnum == MeetingStatus.LIVE) MeetingStatus.CLOSED else MeetingStatus.LIVE
+                                            vm.updateMeetingStatus(mtg.id, next)
+                                        },
+                                        onDeleteMeeting = vm::deleteMeeting,
+                                        onAddEvent = {
+                                            editingEvent = null
+                                            showEventForm = true
+                                        },
+                                        onEditEvent = {
+                                            editingEvent = it
+                                            showEventForm = true
+                                        },
+                                        onDeleteEvent = vm::deleteEvent,
+                                        onAddAssignment = {
+                                            editingAssignment = null
+                                            presetEventForAssignment = null
+                                            showAssignmentForm = true
+                                        },
+                                        onEditAssignment = {
+                                            editingAssignment = it
+                                            presetEventForAssignment = null
+                                            showAssignmentForm = true
+                                        },
+                                        onDeleteAssignment = vm::deleteAssignment,
+                                        onAddResource = {
+                                            editingResource = null
+                                            showResourceForm = true
+                                        },
+                                        onEditResource = {
+                                            editingResource = it
+                                            showResourceForm = true
+                                        },
+                                        onDeleteResource = vm::deleteResource
+                                    )
+                                }
+                            }
+
+                            if (isBusy) {
+                                LinearProgressIndicator(
+                                    color = GeekTeal,
+                                    modifier = Modifier.align(Alignment.TopCenter)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Modals & Bottom Sheets
+            checkInMeeting?.let { mtg ->
+                CheckInCodeDialog(
+                    meeting = mtg,
+                    onDismiss = { checkInMeeting = null },
+                    onSubmit = { code ->
+                        vm.checkInWithCode(mtg, code) { checkInMeeting = null }
+                    }
+                )
+            }
+
+            if (showProfileSheet) {
+                ProfileEditSheet(
+                    member = currentMember,
+                    contact = ownContact,
+                    fallbackEmail = firebaseUser.email.orEmpty(),
+                    onDismiss = { showProfileSheet = false },
+                    onSave = { name, domain, year, bio, github, linkedin, discord, skills, phone, email ->
+                        vm.updateOwnProfile(
+                            name, domain, year, bio, github, linkedin, discord, skills, phone, email
+                        ) { showProfileSheet = false }
+                    }
+                )
+            }
+
+            if (showMemberForm) {
+                AdminMemberFormSheet(
+                    existing = editingMember,
+                    existingContact = editingMember?.let { adminContactsMap[it.id] },
+                    onDismiss = { showMemberForm = false },
+                    onSave = { id, name, tier, role, domain, status, year, bio, gh, li, dc, skills, email, phone ->
+                        vm.saveMemberByAdmin(
+                            id, name, tier, role, domain, status, year, bio, gh, li, dc, skills, email, phone
+                        ) { showMemberForm = false }
+                    }
+                )
+            }
+
+            if (showMeetingForm) {
+                MeetingFormSheet(
+                    existing = editingMeeting,
+                    onDismiss = { showMeetingForm = false },
+                    onSave = { id, title, agenda, date, venue, type, code, status ->
+                        vm.saveMeeting(id, title, agenda, date, venue, type, code, status) {
+                            showMeetingForm = false
+                        }
+                    }
+                )
+            }
+
+            if (showEventForm) {
+                EventFormSheet(
+                    existing = editingEvent,
+                    members = members,
+                    defaultLeadUid = currentUserId,
+                    defaultLeadName = currentMember?.displayName ?: firebaseUser.displayName ?: "Chapter Lead",
+                    onDismiss = { showEventForm = false },
+                    onSave = { id, title, subtitle, desc, date, venue, type, status, leadUid, leadName, progress ->
+                        vm.saveEvent(
+                            id, title, subtitle, desc, date, venue, type, status, leadUid, leadName, progress
+                        ) { showEventForm = false }
+                    }
+                )
+            }
+
+            if (showAssignmentForm) {
+                AssignmentFormSheet(
+                    existing = editingAssignment,
+                    presetEvent = presetEventForAssignment,
+                    events = events,
+                    members = members,
+                    onDismiss = { showAssignmentForm = false },
+                    onSave = { id, event, member, roleTitle, taskDesc, status ->
+                        vm.saveAssignment(id, event, member, roleTitle, taskDesc, status) {
+                            showAssignmentForm = false
+                        }
+                    }
+                )
+            }
+
+            updatingMyTask?.let { task ->
+                OwnTaskUpdateSheet(
+                    assignment = task,
+                    onDismiss = { updatingMyTask = null },
+                    onSave = { id, desc, status ->
+                        vm.updateOwnAssignmentTask(id, desc, status) { updatingMyTask = null }
+                    }
+                )
+            }
+
+            if (showProjectForm) {
+                ProjectFormSheet(
+                    existing = editingProject,
+                    isAdmin = isAdmin,
+                    onDismiss = { showProjectForm = false },
+                    onSave = { id, title, summary, stack, repo, demo, status, featured ->
+                        vm.saveProject(id, title, summary, stack, repo, demo, status, featured) {
+                            showProjectForm = false
+                        }
+                    }
+                )
+            }
+
+            if (showResourceForm) {
+                ResourceFormSheet(
+                    existing = editingResource,
+                    onDismiss = { showResourceForm = false },
+                    onSave = { id, title, category, url, summary ->
+                        vm.saveResource(id, title, category, url, summary) {
+                            showResourceForm = false
+                        }
+                    }
+                )
+            }
+        }
+    }
+}

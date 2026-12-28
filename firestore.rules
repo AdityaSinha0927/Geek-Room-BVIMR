@@ -1,0 +1,436 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Hardened Helpers
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'yashkhera8678@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidAdminRecord(data) {
+      return isBoundedString(data.email, 3, 180) &&
+             isBoundedString(data.label, 2, 60) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidMemberProfile(data) {
+      return data.chapterId == 'bvimr' &&
+             isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.displayName, 2, 80) &&
+             data.tier in ['CORE', 'CREW', 'MEMBER'] &&
+             isBoundedString(data.chapterRole, 2, 60) &&
+             data.domain in ['APP_DEV', 'WEB_DEV', 'AI_ML', 'UI_UX', 'DSA_CP', 'CLOUD_DEVOPS', 'MANAGEMENT', 'MEDIA'] &&
+             data.status in ['ACTIVE', 'ALUMNI', 'INACTIVE'] &&
+             isOptionalString(data, 'yearBranch', 60) &&
+             isOptionalString(data, 'bio', 400) &&
+             isOptionalString(data, 'githubUrl', 240) &&
+             isOptionalString(data, 'linkedinUrl', 240) &&
+             isOptionalString(data, 'discordHandle', 80) &&
+             isOptionalString(data, 'photoUrl', 500) &&
+             (!('skills' in data) || isValidStringList(data.skills, 10)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMemberContact(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.email, 3, 180) &&
+             isOptionalString(data, 'phone', 30) &&
+             isOptionalString(data, 'emergencyNote', 200) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMeeting(data) {
+      return data.chapterId == 'bvimr' &&
+             isBoundedString(data.title, 2, 100) &&
+             isBoundedString(data.agenda, 0, 500) &&
+             isBoundedString(data.meetingDateLabel, 2, 60) &&
+             isBoundedString(data.venue, 2, 100) &&
+             data.meetingType in ['ALL_HANDS', 'CORE_SYNC', 'DOMAIN_JAM', 'WORKSHOP', 'EVENT_PREP'] &&
+             isBoundedString(data.checkInCode, 4, 12) &&
+             data.status in ['SCHEDULED', 'LIVE', 'CLOSED'] &&
+             isBoundedString(data.createdByUid, 1, 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAttendanceRecord(data) {
+      return data.chapterId == 'bvimr' &&
+             isBoundedString(data.meetingId, 1, 128) &&
+             isBoundedString(data.meetingTitle, 2, 100) &&
+             isBoundedString(data.memberUid, 1, 128) &&
+             isBoundedString(data.memberName, 2, 80) &&
+             isBoundedString(data.domain, 2, 30) &&
+             data.status in ['PRESENT', 'LATE', 'EXCUSED', 'ABSENT'] &&
+             data.checkInMethod in ['CODE', 'ADMIN'] &&
+             isOptionalString(data, 'submittedCode', 12) &&
+             isOptionalString(data, 'note', 240) &&
+             isBoundedString(data.markedByUid, 1, 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChapterEvent(data) {
+      return data.chapterId == 'bvimr' &&
+             isBoundedString(data.title, 2, 100) &&
+             isOptionalString(data, 'subtitle', 120) &&
+             isBoundedString(data.description, 2, 800) &&
+             isBoundedString(data.eventDateLabel, 2, 60) &&
+             isBoundedString(data.venue, 2, 100) &&
+             data.eventType in ['HACKATHON', 'WORKSHOP', 'SPEAKER_SESSION', 'CODE_SPRINT', 'COMMUNITY_MEET'] &&
+             data.status in ['PLANNING', 'UPCOMING', 'ONGOING', 'COMPLETED'] &&
+             isBoundedString(data.leadUid, 1, 128) &&
+             isBoundedString(data.leadName, 2, 80) &&
+             data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+             isBoundedString(data.createdByUid, 1, 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEventAssignment(data) {
+      return data.chapterId == 'bvimr' &&
+             isBoundedString(data.eventId, 1, 128) &&
+             isBoundedString(data.eventTitle, 2, 100) &&
+             isBoundedString(data.memberUid, 1, 128) &&
+             isBoundedString(data.memberName, 2, 80) &&
+             isBoundedString(data.roleTitle, 2, 80) &&
+             isBoundedString(data.taskDescription, 2, 500) &&
+             data.contributionStatus in ['ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'BLOCKED'] &&
+             isBoundedString(data.assignedByUid, 1, 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMemberProject(data) {
+      return data.chapterId == 'bvimr' &&
+             isBoundedString(data.ownerUid, 1, 128) &&
+             isBoundedString(data.ownerName, 2, 80) &&
+             isBoundedString(data.title, 2, 90) &&
+             isBoundedString(data.summary, 2, 500) &&
+             isValidStringList(data.techStack, 8) &&
+             isOptionalString(data, 'repoUrl', 240) &&
+             isOptionalString(data, 'demoUrl', 240) &&
+             data.status in ['PLANNING', 'IN_PROGRESS', 'SHIPPED', 'ARCHIVED'] &&
+             data.featured is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChapterResource(data) {
+      return data.chapterId == 'bvimr' &&
+             isBoundedString(data.title, 2, 100) &&
+             data.category in ['HANDBOOK', 'TEMPLATE', 'BRAND_KIT', 'PLAYBOOK', 'LINK'] &&
+             isBoundedString(data.url, 4, 300) &&
+             isBoundedString(data.summary, 2, 300) &&
+             isBoundedString(data.updatedByUid, 1, 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // ------------------------------------------------------------------
+    // /admins/{adminUid}
+    // ------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminUid) &&
+                       incoming().keys().hasAll(['email', 'label', 'createdAt']) &&
+                       incoming().keys().hasOnly(['email', 'label', 'createdAt']) &&
+                       isValidAdminRecord(incoming());
+      allow update: if isAdmin() && isValidId(adminUid) &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidAdminRecord(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'label']);
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // ------------------------------------------------------------------
+    // /members/{memberId}  (Non-PII chapter directory)
+    // ------------------------------------------------------------------
+    match /members/{memberId} {
+      allow get: if isSignedIn() && isValidId(memberId) && (
+        request.auth.uid == memberId || existing().chapterId == 'bvimr' || isAdmin()
+      );
+      allow list: if isSignedIn() && (resource.data.chapterId == 'bvimr' || isAdmin());
+
+      allow create: if isSignedIn() && isValidId(memberId) &&
+                       incoming().keys().hasAll(['chapterId', 'userId', 'displayName', 'tier', 'chapterRole', 'domain', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['chapterId', 'userId', 'displayName', 'tier', 'chapterRole', 'domain', 'yearBranch', 'bio', 'githubUrl', 'linkedinUrl', 'discordHandle', 'photoUrl', 'skills', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidMemberProfile(incoming()) && (
+                         isAdmin() ||
+                         (request.auth.uid == memberId && incoming().userId == request.auth.uid && incoming().tier == 'MEMBER' && incoming().status == 'ACTIVE')
+                       );
+
+      allow update: if isSignedIn() && isValidId(memberId) &&
+                       isValidMemberProfile(incoming()) &&
+                       incoming().chapterId == existing().chapterId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'tier', 'chapterRole', 'domain', 'yearBranch', 'bio',
+                           'githubUrl', 'linkedinUrl', 'discordHandle', 'photoUrl', 'skills', 'status', 'updatedAt'
+                         ])) ||
+                         (request.auth.uid == memberId && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'domain', 'yearBranch', 'bio', 'githubUrl', 'linkedinUrl',
+                           'discordHandle', 'photoUrl', 'skills', 'updatedAt'
+                         ]))
+                       );
+
+      allow delete: if isAdmin() && isValidId(memberId);
+    }
+
+    // ------------------------------------------------------------------
+    // /member_contacts/{memberId}  (Split PII: email & phone)
+    // ------------------------------------------------------------------
+    match /member_contacts/{memberId} {
+      allow get: if isSignedIn() && isValidId(memberId) && (request.auth.uid == memberId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() && isValidId(memberId) &&
+                       incoming().keys().hasAll(['userId', 'email', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'phone', 'emergencyNote', 'createdAt', 'updatedAt']) &&
+                       isValidMemberContact(incoming()) &&
+                       (isAdmin() || (request.auth.uid == memberId && incoming().userId == request.auth.uid));
+
+      allow update: if isSignedIn() && isValidId(memberId) &&
+                       isValidMemberContact(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isAdmin() || request.auth.uid == memberId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'emergencyNote', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(memberId);
+    }
+
+    // ------------------------------------------------------------------
+    // /meetings/{meetingId}
+    // ------------------------------------------------------------------
+    match /meetings/{meetingId} {
+      allow get: if isSignedIn() && isValidId(meetingId) && (existing().chapterId == 'bvimr' || isAdmin());
+      allow list: if isSignedIn() && (resource.data.chapterId == 'bvimr' || isAdmin());
+
+      allow create: if isAdmin() && isValidId(meetingId) &&
+                       incoming().keys().hasAll(['chapterId', 'title', 'agenda', 'meetingDateLabel', 'venue', 'meetingType', 'checkInCode', 'status', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['chapterId', 'title', 'agenda', 'meetingDateLabel', 'venue', 'meetingType', 'checkInCode', 'status', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       isValidMeeting(incoming());
+
+      allow update: if isAdmin() && isValidId(meetingId) &&
+                       isValidMeeting(incoming()) &&
+                       incoming().chapterId == existing().chapterId &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'agenda', 'meetingDateLabel', 'venue', 'meetingType', 'checkInCode', 'status', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(meetingId);
+    }
+
+    // ------------------------------------------------------------------
+    // /attendance/{recordId}
+    // ------------------------------------------------------------------
+    match /attendance/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && (
+        existing().chapterId == 'bvimr' || existing().memberUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.chapterId == 'bvimr' || resource.data.memberUid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isSignedIn() && isValidId(recordId) &&
+                       incoming().keys().hasAll(['chapterId', 'meetingId', 'meetingTitle', 'memberUid', 'memberName', 'domain', 'status', 'checkInMethod', 'markedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['chapterId', 'meetingId', 'meetingTitle', 'memberUid', 'memberName', 'domain', 'status', 'checkInMethod', 'submittedCode', 'note', 'markedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidAttendanceRecord(incoming()) &&
+                       exists(/databases/$(database)/documents/meetings/$(incoming().meetingId)) && (
+                         (isAdmin() && incoming().markedByUid == request.auth.uid) ||
+                         (
+                           incoming().memberUid == request.auth.uid &&
+                           incoming().markedByUid == request.auth.uid &&
+                           incoming().checkInMethod == 'CODE' &&
+                           incoming().status == 'PRESENT' &&
+                           recordId == (incoming().meetingId + '_' + request.auth.uid) &&
+                           ('submittedCode' in incoming()) &&
+                           get(/databases/$(database)/documents/meetings/$(incoming().meetingId)).data.status == 'LIVE' &&
+                           get(/databases/$(database)/documents/meetings/$(incoming().meetingId)).data.checkInCode == incoming().submittedCode
+                         )
+                       );
+
+      allow update: if isAdmin() && isValidId(recordId) &&
+                       isValidAttendanceRecord(incoming()) &&
+                       incoming().chapterId == existing().chapterId &&
+                       incoming().meetingId == existing().meetingId &&
+                       incoming().memberUid == existing().memberUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'markedByUid', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(recordId);
+    }
+
+    // ------------------------------------------------------------------
+    // /events/{eventId}
+    // ------------------------------------------------------------------
+    match /events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && (existing().chapterId == 'bvimr' || isAdmin());
+      allow list: if isSignedIn() && (resource.data.chapterId == 'bvimr' || isAdmin());
+
+      allow create: if isAdmin() && isValidId(eventId) &&
+                       incoming().keys().hasAll(['chapterId', 'title', 'description', 'eventDateLabel', 'venue', 'eventType', 'status', 'leadUid', 'leadName', 'progressPercent', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['chapterId', 'title', 'subtitle', 'description', 'eventDateLabel', 'venue', 'eventType', 'status', 'leadUid', 'leadName', 'progressPercent', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       isValidChapterEvent(incoming());
+
+      allow update: if isAdmin() && isValidId(eventId) &&
+                       isValidChapterEvent(incoming()) &&
+                       incoming().chapterId == existing().chapterId &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'subtitle', 'description', 'eventDateLabel', 'venue', 'eventType',
+                         'status', 'leadUid', 'leadName', 'progressPercent', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    // ------------------------------------------------------------------
+    // /event_assignments/{assignmentId}
+    // ------------------------------------------------------------------
+    match /event_assignments/{assignmentId} {
+      allow get: if isSignedIn() && isValidId(assignmentId) && (
+        existing().chapterId == 'bvimr' || existing().memberUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.chapterId == 'bvimr' || resource.data.memberUid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isAdmin() && isValidId(assignmentId) &&
+                       incoming().keys().hasAll(['chapterId', 'eventId', 'eventTitle', 'memberUid', 'memberName', 'roleTitle', 'taskDescription', 'contributionStatus', 'assignedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['chapterId', 'eventId', 'eventTitle', 'memberUid', 'memberName', 'roleTitle', 'taskDescription', 'contributionStatus', 'assignedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().assignedByUid == request.auth.uid &&
+                       isValidEventAssignment(incoming()) &&
+                       exists(/databases/$(database)/documents/events/$(incoming().eventId));
+
+      allow update: if isSignedIn() && isValidId(assignmentId) &&
+                       isValidEventAssignment(incoming()) &&
+                       incoming().chapterId == existing().chapterId &&
+                       incoming().eventId == existing().eventId &&
+                       incoming().assignedByUid == existing().assignedByUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'eventTitle', 'memberUid', 'memberName', 'roleTitle', 'taskDescription', 'contributionStatus', 'updatedAt'
+                         ])) ||
+                         (existing().memberUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'taskDescription', 'contributionStatus', 'updatedAt'
+                         ]))
+                       );
+
+      allow delete: if isAdmin() && isValidId(assignmentId);
+    }
+
+    // ------------------------------------------------------------------
+    // /projects/{projectId}
+    // ------------------------------------------------------------------
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && isValidId(projectId) && (
+        existing().chapterId == 'bvimr' || existing().ownerUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.chapterId == 'bvimr' || resource.data.ownerUid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isSignedIn() && isValidId(projectId) &&
+                       incoming().keys().hasAll(['chapterId', 'ownerUid', 'ownerName', 'title', 'summary', 'techStack', 'status', 'featured', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['chapterId', 'ownerUid', 'ownerName', 'title', 'summary', 'techStack', 'repoUrl', 'demoUrl', 'status', 'featured', 'createdAt', 'updatedAt']) &&
+                       isValidMemberProject(incoming()) && (
+                         isAdmin() ||
+                         (incoming().ownerUid == request.auth.uid && incoming().featured == false)
+                       );
+
+      allow update: if isSignedIn() && isValidId(projectId) &&
+                       isValidMemberProject(incoming()) &&
+                       incoming().chapterId == existing().chapterId &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'ownerName', 'title', 'summary', 'techStack', 'repoUrl', 'demoUrl', 'status', 'featured', 'updatedAt'
+                         ])) ||
+                         (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'summary', 'techStack', 'repoUrl', 'demoUrl', 'status', 'updatedAt'
+                         ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(projectId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    // ------------------------------------------------------------------
+    // /resources/{resourceId}
+    // ------------------------------------------------------------------
+    match /resources/{resourceId} {
+      allow get: if isSignedIn() && isValidId(resourceId) && (existing().chapterId == 'bvimr' || isAdmin());
+      allow list: if isSignedIn() && (resource.data.chapterId == 'bvimr' || isAdmin());
+
+      allow create: if isAdmin() && isValidId(resourceId) &&
+                       incoming().keys().hasAll(['chapterId', 'title', 'category', 'url', 'summary', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['chapterId', 'title', 'category', 'url', 'summary', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       isValidChapterResource(incoming());
+
+      allow update: if isAdmin() && isValidId(resourceId) &&
+                       isValidChapterResource(incoming()) &&
+                       incoming().chapterId == existing().chapterId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'category', 'url', 'summary', 'updatedByUid', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(resourceId);
+    }
+  }
+}

@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted registry granting chapter admin privileges to a specific Firebase UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Admin email address." },
+        "label": { "type": "string", "description": "Role label such as Chapter Lead or Faculty In-Charge." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when admin access was granted." }
+      },
+      "required": ["email", "label", "createdAt"]
+    },
+    "MemberProfile": {
+      "title": "MemberProfile",
+      "description": "Chapter-visible non-PII profile for Geek Room BVIMR members, crew, and core team.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string", "enum": ["bvimr"] },
+        "userId": { "type": "string", "description": "Firebase Auth UID or unique roster ID." },
+        "displayName": { "type": "string" },
+        "tier": { "type": "string", "enum": ["CORE", "CREW", "MEMBER"] },
+        "chapterRole": { "type": "string" },
+        "domain": {
+          "type": "string",
+          "enum": ["APP_DEV", "WEB_DEV", "AI_ML", "UI_UX", "DSA_CP", "CLOUD_DEVOPS", "MANAGEMENT", "MEDIA"]
+        },
+        "yearBranch": { "type": "string" },
+        "bio": { "type": "string" },
+        "githubUrl": { "type": "string" },
+        "linkedinUrl": { "type": "string" },
+        "discordHandle": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "skills": { "type": "array" },
+        "status": { "type": "string", "enum": ["ACTIVE", "ALUMNI", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chapterId", "userId", "displayName", "tier", "chapterRole", "domain", "status", "createdAt", "updatedAt"]
+    },
+    "MemberContact": {
+      "title": "MemberContact",
+      "description": "Split private PII contact record strictly readable by the owner or admins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "emergencyNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "createdAt", "updatedAt"]
+    },
+    "Meeting": {
+      "title": "Meeting",
+      "description": "Scheduled Geek Room BVIMR meeting or sync session supporting check-in attendance.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string", "enum": ["bvimr"] },
+        "title": { "type": "string" },
+        "agenda": { "type": "string" },
+        "meetingDateLabel": { "type": "string" },
+        "venue": { "type": "string" },
+        "meetingType": {
+          "type": "string",
+          "enum": ["ALL_HANDS", "CORE_SYNC", "DOMAIN_JAM", "WORKSHOP", "EVENT_PREP"]
+        },
+        "checkInCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "LIVE", "CLOSED"] },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chapterId", "title", "agenda", "meetingDateLabel", "venue", "meetingType", "checkInCode", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Attendance entry linking a member to a meeting with status and check-in method.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string", "enum": ["bvimr"] },
+        "meetingId": { "type": "string" },
+        "meetingTitle": { "type": "string" },
+        "memberUid": { "type": "string" },
+        "memberName": { "type": "string" },
+        "domain": { "type": "string" },
+        "status": { "type": "string", "enum": ["PRESENT", "LATE", "EXCUSED", "ABSENT"] },
+        "checkInMethod": { "type": "string", "enum": ["CODE", "ADMIN"] },
+        "submittedCode": { "type": "string" },
+        "note": { "type": "string" },
+        "markedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chapterId", "meetingId", "meetingTitle", "memberUid", "memberName", "domain", "status", "checkInMethod", "markedByUid", "createdAt", "updatedAt"]
+    },
+    "ChapterEvent": {
+      "title": "ChapterEvent",
+      "description": "Geek Room BVIMR event record with progress and lead information.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string", "enum": ["bvimr"] },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "description": { "type": "string" },
+        "eventDateLabel": { "type": "string" },
+        "venue": { "type": "string" },
+        "eventType": {
+          "type": "string",
+          "enum": ["HACKATHON", "WORKSHOP", "SPEAKER_SESSION", "CODE_SPRINT", "COMMUNITY_MEET"]
+        },
+        "status": { "type": "string", "enum": ["PLANNING", "UPCOMING", "ONGOING", "COMPLETED"] },
+        "leadUid": { "type": "string" },
+        "leadName": { "type": "string" },
+        "progressPercent": { "type": "integer" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chapterId", "title", "description", "eventDateLabel", "venue", "eventType", "status", "leadUid", "leadName", "progressPercent", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "EventAssignment": {
+      "title": "EventAssignment",
+      "description": "Maps a member to a Geek Room event with their specific role and task explanation.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string", "enum": ["bvimr"] },
+        "eventId": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "memberUid": { "type": "string" },
+        "memberName": { "type": "string" },
+        "roleTitle": { "type": "string" },
+        "taskDescription": { "type": "string" },
+        "contributionStatus": {
+          "type": "string",
+          "enum": ["ASSIGNED", "IN_PROGRESS", "COMPLETED", "BLOCKED"]
+        },
+        "assignedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chapterId", "eventId", "eventTitle", "memberUid", "memberName", "roleTitle", "taskDescription", "contributionStatus", "assignedByUid", "createdAt", "updatedAt"]
+    },
+    "MemberProject": {
+      "title": "MemberProject",
+      "description": "Project showcase item authored by a Geek Room BVIMR member.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string", "enum": ["bvimr"] },
+        "ownerUid": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "techStack": { "type": "array" },
+        "repoUrl": { "type": "string" },
+        "demoUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["PLANNING", "IN_PROGRESS", "SHIPPED", "ARCHIVED"] },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chapterId", "ownerUid", "ownerName", "title", "summary", "techStack", "status", "featured", "createdAt", "updatedAt"]
+    },
+    "ChapterResource": {
+      "title": "ChapterResource",
+      "description": "Chapter resource link, brand kit, handbook, or template managed by admins.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string", "enum": ["bvimr"] },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["HANDBOOK", "TEMPLATE", "BRAND_KIT", "PLAYBOOK", "LINK"] },
+        "url": { "type": "string" },
+        "summary": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chapterId", "title", "category", "url", "summary", "updatedByUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Admin role registry." },
+    "/members/{memberId}": { "schema": { "$ref": "#/entities/MemberProfile" }, "description": "Chapter-visible member profiles." },
+    "/member_contacts/{memberId}": { "schema": { "$ref": "#/entities/MemberContact" }, "description": "Split private PII contact info." },
+    "/meetings/{meetingId}": { "schema": { "$ref": "#/entities/Meeting" }, "description": "Scheduled meetings and check-in codes." },
+    "/attendance/{recordId}": { "schema": { "$ref": "#/entities/AttendanceRecord" }, "description": "Meeting attendance logs." },
+    "/events/{eventId}": { "schema": { "$ref": "#/entities/ChapterEvent" }, "description": "Planned Geek Room events." },
+    "/event_assignments/{assignmentId}": { "schema": { "$ref": "#/entities/EventAssignment" }, "description": "Event role and task mappings." },
+    "/projects/{projectId}": { "schema": { "$ref": "#/entities/MemberProject" }, "description": "Member coding projects showcase." },
+    "/resources/{resourceId}": { "schema": { "$ref": "#/entities/ChapterResource" }, "description": "Internal chapter resources." }
+  }
+}

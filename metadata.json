@@ -1,0 +1,6 @@
+{
+  "name": "Geek Room BVIMR",
+  "description": "Internal chapter management system for Geek Room BVIMR featuring meeting attendance, member directory, core roles, event task mapping, project showcase, and an admin control panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

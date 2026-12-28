@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Geek Room BVIMR </> mark inside 66dp safe zone (21..87) -->
+    <!-- Left Teal Bracket < -->
+    <path
+        android:pathData="M43,39 L28,54 L43,69"
+        android:strokeColor="#29A8B5"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Right Teal Bracket > -->
+    <path
+        android:pathData="M65,39 L80,54 L65,69"
+        android:strokeColor="#29A8B5"
+        android:strokeWidth="6.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Center Orange Slash / -->
+    <path
+        android:pathData="M59,32 L49,76"
+        android:strokeColor="#F26E1E"
+        android:strokeWidth="6.4"
+        android:strokeLineCap="round" />
+    <!-- Left Eye -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M44,54 m-4.4,0 a4.4,4.4 0 1,0 8.8,0 a4.4,4.4 0 1,0 -8.8,0" />
+    <!-- Right Eye -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M64,54 m-4.4,0 a4.4,4.4 0 1,0 8.8,0 a4.4,4.4 0 1,0 -8.8,0" />
+</vector>
